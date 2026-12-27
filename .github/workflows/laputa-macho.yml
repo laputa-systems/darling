@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -q
-          sudo apt-get install -y --no-install-recommends build-essential file git git-lfs clang devscripts equivs debhelper
+          sudo apt-get install -y --no-install-recommends build-essential file git git-lfs clang devscripts equivs debhelper ninja-build
           sudo mk-build-deps -i -r -t "apt-get --no-install-recommends -y" debian/control
       - name: Select Kache C and C++ shims
         shell: bash
@@ -101,12 +101,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cmake -S . -B "$RUNNER_TEMP/darling-build" \
+          cmake -S . -B "$RUNNER_TEMP/darling-build" -G Ninja \
             -DCMAKE_INSTALL_PREFIX="${{ inputs.install_prefix }}" \
             -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
             -DCMAKE_INSTALL_MESSAGE=NEVER \
             -DCOMPONENTS="${{ inputs.components }}" \
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DDARLING_SWIFT_WMO=ON \
             -DDARLING_NO_CCACHE=ON
       - name: Build
         shell: bash
