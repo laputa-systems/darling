@@ -124,7 +124,7 @@ jobs:
           DESTDIR="$stage" cmake --install "$RUNNER_TEMP/darling-build" --prefix "$prefix"
           test -d "$stage$prefix"
           # Mach-O guest image: everything under <prefix>/libexec/darling.
-          ( cd "$stage$prefix" && tar -cJf "$RUNNER_TEMP/darling-macho.tar.xz" ./libexec/darling )
+          ( cd "$stage" && tar -cJf "$RUNNER_TEMP/darling-macho.tar.xz" "./$prefix/libexec/darling" )
           # Host tools: everything else under <prefix>.
           ( cd "$stage" && tar -cJf "$RUNNER_TEMP/darling-host-arm64.tar.xz" --exclude="./$prefix/libexec/darling" "./$prefix" )
           ( cd "$stage" && find "./$prefix" -type f -not -path "./$prefix/libexec/darling/*" -printf '%m %s %p\n' | LC_ALL=C sort ) > "$RUNNER_TEMP/darling-host-arm64-manifest.txt"
