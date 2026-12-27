@@ -23,7 +23,7 @@ jobs:
       - name: Set up fleet tools
         uses: laputa-systems/buildlib/setup@d2cf4d149c76bf0046e13189de9f01abce1b78b3
         with:
-          tools: cmake git kache kache-engine
+          tools: cmake git kache
           lock: .github/tools.lock.json
       - name: Install native build prerequisites
         if: inputs.build_native
