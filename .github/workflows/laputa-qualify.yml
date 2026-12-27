@@ -96,6 +96,43 @@ jobs:
             test -x "$RUNNER_TEMP/darling-native-install/usr/$f"
             readelf -h "$RUNNER_TEMP/darling-native-install/usr/$f" | grep -E 'Machine:.*AArch64'
           done
+      - name: Package native core development artifact
+        if: inputs.build_native
+        shell: bash
+        run: |
+          set -euo pipefail
+          install="$RUNNER_TEMP/darling-native-install"
+          test -d "$install"
+          # File manifest, modes and sizes of the installed core_native tree.
+          ( cd "$install" && find . -type f -printf '%m %s %p\n' | LC_ALL=C sort ) > "$RUNNER_TEMP/darling-host-arm64-manifest.txt"
+          # Modes are preserved (the setuid darling launcher stays 4755 in the archive).
+          tar -C "$install" -cJf "$RUNNER_TEMP/darling-host-arm64.tar.xz" .
+          ( cd "$RUNNER_TEMP" && sha256sum darling-host-arm64.tar.xz > darling-host-arm64.tar.xz.sha256 )
+          size=$(stat -c %s "$RUNNER_TEMP/darling-host-arm64.tar.xz")
+          {
+            echo "### Native core development artifact"
+            echo
+            echo "- commit: \`$GITHUB_SHA\`"
+            echo "- archive: darling-host-arm64.tar.xz"
+            echo "- sha256: \`$(cut -d' ' -f1 "$RUNNER_TEMP/darling-host-arm64.tar.xz.sha256")\`"
+            echo "- size_bytes: $size"
+            echo "- files: $(wc -l < "$RUNNER_TEMP/darling-host-arm64-manifest.txt")"
+            echo "- compiled install prefix: /usr (DEBIAN_PACKAGING layout, DESTDIR tree); /opt/darling relocation remains open"
+            echo "- development artifact only: not a public release (license closure open)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/darling-host-arm64.tar.xz.sha256"
+          echo "size_bytes=$size"
+      - name: Upload native core development artifact
+        if: inputs.build_native
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: darling-host-arm64-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/darling-host-arm64.tar.xz
+            ${{ runner.temp }}/darling-host-arm64.tar.xz.sha256
+            ${{ runner.temp }}/darling-host-arm64-manifest.txt
+          if-no-files-found: error
+          retention-days: 30
       - name: Stop Kache daemon
         if: always()
         shell: bash
