@@ -1,0 +1,7 @@
+area	decision	owner	proof
+launchd-peruser	upstream source fix present; old patch not applicable as-is	src/launchd/	lookup registered and absent service plus notify/CF/time/passwd/DNS with shim disabled
+resolver-and-time	verify upstream; retire only after parity	libSystem/launchd	public DNS HTTPS valid/bad cert download and XSH workloads
+pty-wait-signal	triage newer submodules	xnu/libc/darlingserver	PTY and xshi parity, waitid, job control, SIGPIPE
+fs-metadata	triage newer submodules	xnu/libc	ACL, birthtime, flags, O_SYMLINK, clone, namedfork, fs_transfer
+page-size	partial action interposer remains; design at correct runtime layer	xnu/darlingserver	tracked and untracked VM, Mach VM and signal boundaries
+process-socket-exec	triage F4 lanes and current upstream	xnu/darlingserver	AF_UNIX backlog, descriptor, execenv, process suite

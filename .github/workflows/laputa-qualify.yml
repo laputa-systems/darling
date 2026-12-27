@@ -1,0 +1,103 @@
+name: Laputa runtime bring-up
+
+# Fork-owned entry point. The upstream workflows remain untouched during bring-up.
+on:
+  workflow_dispatch:
+    inputs:
+      build_native:
+        description: Build the Linux ARM64 core_native tree after the tool preflight
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up fleet tools
+        uses: laputa-systems/buildlib/setup@d2cf4d149c76bf0046e13189de9f01abce1b78b3
+        with:
+          tools: cmake git kache kache-engine
+          lock: .github/tools.lock.json
+      - name: Install native build prerequisites
+        if: inputs.build_native
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends build-essential file git clang
+          sudo apt-get build-dep -y --no-install-recommends .
+      - name: Select Kache C and C++ shims
+        shell: bash
+        run: |
+          set -euo pipefail
+          export KACHE_CACHE_DIR="$RUNNER_TEMP/darling-kache"
+          shims="$RUNNER_TEMP/darling-kache-shims"
+          kache init --shims "$shims"
+          test -x "$shims/clang"
+          test -x "$shims/clang++"
+          printf '%s\n' "$shims" >> "$GITHUB_PATH"
+          printf 'KACHE_CACHE_DIR=%s\n' "$KACHE_CACHE_DIR" >> "$GITHUB_ENV"
+      - name: Verify tool selection and C/C++ compilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          test "$(command -v clang)" = "$RUNNER_TEMP/darling-kache-shims/clang"
+          test "$(command -v clang++)" = "$RUNNER_TEMP/darling-kache-shims/clang++"
+          cmake --version
+          git --version
+          kache --version
+          clang --version
+          clang++ --version
+          work="$RUNNER_TEMP/darling-compiler-probe"
+          mkdir -p "$work"
+          cd "$work"
+          printf 'int main(void) { return 0; }\n' > probe.c
+          printf 'int main() { return 0; }\n' > probe.cc
+          clang -c probe.c -o probe-c.o
+          clang++ -c probe.cc -o probe-cxx.o
+          sha256sum probe-c.o probe-cxx.o > expected
+          rm probe-c.o probe-cxx.o
+          clang -c probe.c -o probe-c.o
+          clang++ -c probe.cc -o probe-cxx.o
+          sha256sum -c expected
+          clang probe-c.o -o probe-c
+          clang++ probe-cxx.o -o probe-cxx
+          ./probe-c
+          ./probe-cxx
+      - name: Fetch exact native submodules
+        if: inputs.build_native
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Relative URLs must resolve against upstream, not an empty fork namespace.
+          git remote set-url origin https://github.com/darlinghq/darling.git
+          git submodule update --init --depth 1 -- src/external/{darlingserver,bootstrap_cmds,cctools-port,cctools,xnu,architecture,libpthread}
+          git submodule status --recursive
+      - name: Build native core (development only)
+        if: inputs.build_native
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S . -B "$RUNNER_TEMP/darling-native" \
+            -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+            -DDEBIAN_PACKAGING=ON -DCMAKE_INSTALL_MESSAGE=NEVER \
+            -DCOMPONENTS=stock,jsc,cli_extra,cli_dev_gui_stubs \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo -DDARLING_BUILD_MACHO=OFF \
+            -DDARLING_NO_CCACHE=ON
+          cmake --build "$RUNNER_TEMP/darling-native" -j "$(nproc)"
+          DESTDIR="$RUNNER_TEMP/darling-native-install" cmake -DCOMPONENT=core_native -P "$RUNNER_TEMP/darling-native/cmake_install.cmake"
+          for f in bin/darling bin/darlingserver libexec/darling/bin/mldr; do
+            test -x "$RUNNER_TEMP/darling-native-install/usr/$f"
+            readelf -h "$RUNNER_TEMP/darling-native-install/usr/$f" | grep -E 'Machine:.*AArch64'
+          done
+      - name: Stop Kache daemon
+        if: always()
+        shell: bash
+        run: |
+          if command -v kache >/dev/null; then kache daemon stop; fi

@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "tools": {
+    "cmake": {
+      "assets": {
+        "aarch64-apple-darwin": {
+          "name": "cmake-4.4.5-aarch64-apple-darwin.tar.xz",
+          "size": 18839448,
+          "sha256": "d1257c242d33a12bca60e0c1ac7f39b51a7f9b2eddde39b3f4b682ebdfbabb7e"
+        },
+        "aarch64-unknown-linux-musl": {
+          "name": "cmake-4.4.5-aarch64-unknown-linux-musl.tar.xz",
+          "size": 19019992,
+          "sha256": "b7dd9a8ea2420967fa63b4f8b2e1973d55e00c40f708e386622d15791219a27f"
+        },
+        "x86_64-unknown-linux-musl": {
+          "name": "cmake-4.4.5-x86_64-unknown-linux-musl.tar.xz",
+          "size": 20747536,
+          "sha256": "60e75652165f81c38d6db1d3dec2f173cf1529df85c185899f5e7a47fc0e1892"
+        }
+      },
+      "repository": "laputa-systems/cmake-build",
+      "tag": "release-973009dec3f690c9d41122d27c6e8f93ef7f7e70",
+      "product": "cmake",
+      "version": "4.4.5"
+    },
+    "git": {
+      "assets": {
+        "aarch64-apple-darwin": {
+          "name": "git-2.56.0-aarch64-apple-darwin.tar.xz",
+          "size": 3192276,
+          "sha256": "05f072a83d87bc36f92b874c7c0c715ce3f60c9f9a6f52e9f74ffb2e8762c20c"
+        },
+        "aarch64-unknown-linux-musl": {
+          "name": "git-2.56.0-aarch64-unknown-linux-musl.tar.xz",
+          "size": 3899376,
+          "sha256": "637d15cf3383ceabcf141755b91f1da1806157e5880d29bc13fa3665d51fae6a"
+        },
+        "x86_64-unknown-linux-musl": {
+          "name": "git-2.56.0-x86_64-unknown-linux-musl.tar.xz",
+          "size": 4470184,
+          "sha256": "6030e17c66f54c8a28076234dcb461c1ea939b6fa07c4a3f85cecebf22d4d66e"
+        }
+      },
+      "repository": "laputa-systems/git-build",
+      "tag": "release-ce37e7876c0f365862c09b57805363e41acd6560",
+      "product": "git",
+      "version": "2.56.0"
+    },
+    "kache": {
+      "assets": {
+        "aarch64-apple-darwin": {
+          "name": "kache-aarch64-apple-darwin.tar.xz",
+          "sha256": "5dd13f8ddf0e5499b457bde563e2f1e2bd792feed5abd32233a9f0305c2f2c07",
+          "size": 304792
+        },
+        "aarch64-unknown-linux-musl": {
+          "name": "kache-aarch64-unknown-linux-musl-static.tar.xz",
+          "sha256": "83f976972a90340c359581a97b6596a4ee850a532df68080255e9e0d8eb43853",
+          "size": 367060
+        },
+        "x86_64-unknown-linux-musl": {
+          "name": "kache-x86_64-unknown-linux-musl-static.tar.xz",
+          "sha256": "f60e79db3fc9873acffae27bae3248f9e6da80ee4bcf94da79f3668da4d1828f",
+          "size": 413448
+        }
+      },
+      "product": "kache",
+      "repository": "joshuarli/kache",
+      "tag": "release-d7e00e2c13a2da2c6fefe840e493fe32b8521071",
+      "version": ""
+    },
+    "kache-engine": {
+      "assets": {
+        "aarch64-apple-darwin": {
+          "name": "kache-engine-aarch64-apple-darwin.tar.xz",
+          "sha256": "9c2bd0be9182e28ee7b6c22236c05dcfa84b270bf7e209fe9cdfecc173d029a1",
+          "size": 2876024
+        },
+        "aarch64-unknown-linux-musl": {
+          "name": "kache-engine-aarch64-unknown-linux-musl-static.tar.xz",
+          "sha256": "f6ad93407fd012399e74d177973bee4bc120e6fc6a4d9277ce0ad4fb858993e6",
+          "size": 3125136
+        },
+        "x86_64-unknown-linux-musl": {
+          "name": "kache-engine-x86_64-unknown-linux-musl-static.tar.xz",
+          "sha256": "55556776ce00059faa28c7a10768a5aff3dfb1fb541c0b4f59d832d37d97367d",
+          "size": 3671284
+        }
+      },
+      "product": "kache-engine",
+      "repository": "joshuarli/kache",
+      "tag": "release-d7e00e2c13a2da2c6fefe840e493fe32b8521071",
+      "version": ""
+    }
+  }
+}
