@@ -1,0 +1,122 @@
+name: Laputa runtime artifact build
+
+# Fork-owned entry point: builds the full Darling tree (Linux host tools + ARM64 Mach-O
+# guest image) with the /opt/darling install prefix the android/loader expects, and uploads
+# development artifacts (host + macho + manifests) named by commit.
+on:
+  workflow_dispatch:
+    inputs:
+      install_prefix:
+        description: CMake install prefix compiled into the tree
+        type: string
+        default: /opt/darling
+      components:
+        description: CMake COMPONENTS list
+        type: string
+        default: stock,jsc,cli_extra,cli_dev_gui_stubs
+
+permissions:
+  contents: read
+
+jobs:
+  artifact:
+    name: runtime artifact (ubuntu-26.04-arm)
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: false
+      - name: Set up fleet tools
+        uses: laputa-systems/buildlib/setup@d2cf4d149c76bf0046e13189de9f01abce1b78b3
+        with:
+          tools: cmake git kache
+          lock: .github/tools.lock.json
+      - name: Install build prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends build-essential file git clang devscripts equivs debhelper
+          sudo mk-build-deps -i -r -t "apt-get --no-install-recommends -y" debian/control
+      - name: Select Kache C and C++ shims
+        shell: bash
+        run: |
+          set -euo pipefail
+          export KACHE_CACHE_DIR="$RUNNER_TEMP/darling-kache"
+          shims="$RUNNER_TEMP/darling-kache-shims"
+          kache init --shims "$shims"
+          test -x "$shims/clang"
+          test -x "$shims/clang++"
+          printf '%s\n' "$shims" >> "$GITHUB_PATH"
+          printf 'KACHE_CACHE_DIR=%s\n' "$KACHE_CACHE_DIR" >> "$GITHUB_ENV"
+      - name: Fetch all submodules
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Relative URLs must resolve against upstream, not an empty fork namespace.
+          git remote set-url origin https://github.com/darlinghq/darling.git
+          git config --global url."https://github.com/darlinghq/".insteadOf "https://github.com/laputa-systems/"
+          GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --recursive --depth 1 --jobs 8
+          git submodule status --recursive | wc -l
+      - name: Configure
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S . -B "$RUNNER_TEMP/darling-build" \
+            -DCMAKE_INSTALL_PREFIX="${{ inputs.install_prefix }}" \
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+            -DCMAKE_INSTALL_MESSAGE=NEVER \
+            -DCOMPONENTS="${{ inputs.components }}" \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DDARLING_NO_CCACHE=ON
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake --build "$RUNNER_TEMP/darling-build" -j "$(nproc)"
+      - name: Install and package
+        shell: bash
+        run: |
+          set -euo pipefail
+          prefix="${{ inputs.install_prefix }}"
+          stage="$RUNNER_TEMP/darling-stage"
+          rm -rf "$stage"
+          DESTDIR="$stage" cmake --install "$RUNNER_TEMP/darling-build" --prefix "$prefix"
+          test -d "$stage$prefix"
+          # Mach-O guest image: everything under <prefix>/libexec/darling.
+          ( cd "$stage$prefix" && tar -cJf "$RUNNER_TEMP/darling-macho.tar.xz" ./libexec/darling )
+          # Host tools: everything else under <prefix>.
+          ( cd "$stage" && tar -cJf "$RUNNER_TEMP/darling-host-arm64.tar.xz" --exclude="./$prefix/libexec/darling" "./$prefix" )
+          ( cd "$stage" && find "./$prefix" -type f -not -path "./$prefix/libexec/darling/*" -printf '%m %s %p\n' | LC_ALL=C sort ) > "$RUNNER_TEMP/darling-host-arm64-manifest.txt"
+          ( cd "$stage$prefix/libexec/darling" && find . -type f -printf '%m %s %p\n' | LC_ALL=C sort ) > "$RUNNER_TEMP/darling-macho-manifest.txt"
+          ( cd "$RUNNER_TEMP" && sha256sum darling-macho.tar.xz darling-host-arm64.tar.xz > artifacts.sha256 )
+          cat artifacts.sha256
+          {
+            echo "### Laputa runtime development artifact"
+            echo
+            echo "- commit: \`$GITHUB_SHA\`"
+            echo "- install_prefix: $prefix"
+            echo "- components: ${{ inputs.components }}"
+            echo "- macho files: $(wc -l < "$RUNNER_TEMP/darling-macho-manifest.txt")"
+            echo "- host files: $(wc -l < "$RUNNER_TEMP/darling-host-arm64-manifest.txt")"
+            echo "- development artifact only: not a public release (license closure open)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload runtime development artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: darling-runtime-arm64-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/darling-macho.tar.xz
+            ${{ runner.temp }}/darling-host-arm64.tar.xz
+            ${{ runner.temp }}/artifacts.sha256
+            ${{ runner.temp }}/darling-host-arm64-manifest.txt
+            ${{ runner.temp }}/darling-macho-manifest.txt
+          if-no-files-found: error
+          retention-days: 30
+      - name: Stop Kache daemon
+        if: always()
+        shell: bash
+        run: |
+          if command -v kache >/dev/null; then kache daemon stop; fi
