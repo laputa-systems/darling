@@ -130,7 +130,7 @@ jobs:
           ( cd "$stage" && find "./$prefix" -type f -not -path "./$prefix/libexec/darling/*" -printf '%m %s %p\n' | LC_ALL=C sort ) > "$RUNNER_TEMP/darling-host-arm64-manifest.txt"
           ( cd "$stage$prefix/libexec/darling" && find . -type f -printf '%m %s %p\n' | LC_ALL=C sort ) > "$RUNNER_TEMP/darling-macho-manifest.txt"
           ( cd "$RUNNER_TEMP" && sha256sum darling-macho.tar.xz darling-host-arm64.tar.xz > artifacts.sha256 )
-          cat artifacts.sha256
+          cat "$RUNNER_TEMP/artifacts.sha256"
           {
             echo "### Laputa runtime development artifact"
             echo
