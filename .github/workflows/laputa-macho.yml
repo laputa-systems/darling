@@ -76,6 +76,8 @@ jobs:
           # Relative URLs must resolve against upstream, not an empty fork namespace.
           git remote set-url origin https://github.com/darlinghq/darling.git
           git config --global url."https://github.com/darlinghq/".insteadOf "https://github.com/laputa-systems/"
+          # The forked xnu submodule lives in our org: a longer self-map keeps it out of the blanket rewrite above.
+          git config --global url."https://github.com/laputa-systems/darling-xnu.git".insteadOf "https://github.com/laputa-systems/darling-xnu.git"
           GIT_LFS_SKIP_SMUDGE=1 git submodule update --init --recursive --depth 1 --jobs 8
           git submodule status --recursive | wc -l
       - name: Identify LFS-backed submodule revisions
