@@ -1,0 +1,40 @@
+name: Probe libxml2 linkage options
+
+# Diagnostic: report libxml2 sonames and static archive availability on the runners the
+# qualification matrix uses, to choose a host build that links portably across them.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: probe (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-26.04-arm, ubuntu-24.04-arm]
+    steps:
+      - name: Report libxml2 soname and static archive availability
+        shell: bash
+        run: |
+          set -u
+          cat /etc/os-release | head -3
+          ldd --version | head -1
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libxml2-dev libssl-dev pkg-config file
+          echo '--- ldconfig libxml2'
+          ldconfig -p | grep -E 'libxml2|libcrypto\.so' || true
+          echo '--- files'
+          ls -la /usr/lib/aarch64-linux-gnu/libxml2* /usr/lib/aarch64-linux-gnu/libcrypto* 2>/dev/null || true
+          echo '--- dpkg'
+          dpkg-query -W -f='${Package} ${Version}\n' 'libxml2*' 'libssl*' 2>/dev/null || true
+          echo '--- pkg-config static libxml2'
+          pkg-config --libs --static libxml2 2>&1 || true
+          echo '--- pkg-config static libcrypto'
+          pkg-config --libs --static libcrypto 2>&1 || true
+          echo '--- icu packages'
+          dpkg-query -W -f='${Package} ${Version}\n' 'libicu*' 2>/dev/null | head -5 || true
