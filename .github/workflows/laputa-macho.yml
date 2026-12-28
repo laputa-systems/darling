@@ -57,7 +57,7 @@ jobs:
           path: ${{ runner.temp }}/darling-kache
           key: kache-macho-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            kache-macho-${{ github.ref_name }}-
+            kache-macho-
       - name: Add swap
         shell: bash
         run: |
