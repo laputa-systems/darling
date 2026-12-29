@@ -1008,10 +1008,13 @@ void __mldr_socket_bitmap_postfork_child(void) {
 	pthread_mutex_init(&socket_bitmap.mutex, NULL);
 }
 
+// Moves a descriptor mldr opened for its own use into the internal range. Returns
+// the new number, or -1 (with fd closed) when the internal range is full: the
+// caller must not keep a descriptor in the program's range.
 int __mldr_hide_fd(int fd) {
 	int hidden = socket_bitmap_place(&socket_bitmap, fd);
 
-	if (hidden != fd)
+	if (hidden < 0 || hidden != fd)
 		close(fd);
 	if (hidden >= 0)
 		fcntl(hidden, F_SETFD, FD_CLOEXEC);
@@ -1100,9 +1103,14 @@ static int __mldr_open_server_watch(void) {
 	}
 
 	int placed = socket_bitmap_place(&socket_bitmap, fd);
-	if (placed < 0)
-		placed = fd;
-	else if (placed != fd)
+	if (placed < 0) {
+		// no room in Darling's internal range: without the watch the process can
+		// outlive the server, and a descriptor in the program's range would be a
+		// descriptor the program does not own
+		close(fd);
+		return -1;
+	}
+	if (placed != fd)
 		close(fd);
 
 	// F_DUPFD does not copy the flag

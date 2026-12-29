@@ -55,17 +55,27 @@ int socket_bitmap_get(socket_bitmap_t* bitmap) {
 		if (limit.rlim_cur > SOCKET_BITMAP_MAX_LIMIT)
 			limit.rlim_cur = SOCKET_BITMAP_MAX_LIMIT;
 		bitmap->highest = limit.rlim_cur - 1;
+		// mldr's descriptors live above the program's OPEN_MAX (see elfcalls.h)
+		bitmap->lowest = DARLING_INTERNAL_FD_BASE;
 	}
+	if (bitmap->highest < bitmap->lowest)
+		goto out; // the descriptor limit does not reach the internal range
 	if (!bitmap->bits) {
-		bitmap->bits = calloc(((size_t)bitmap->highest + 1 + 7) / 8, 1);
+		size_t slots = (size_t)(bitmap->highest - bitmap->lowest) + 1;
+		bitmap->bits = calloc((slots + 7) / 8, 1);
 		if (!bitmap->bits) {
 			goto out;
 		}
 	}
 
+	// every descriptor number of the internal range is in use once the last slot is
+	const size_t last_index = (size_t)(bitmap->highest - bitmap->lowest);
+	if (bitmap->next_index > last_index) {
+		goto out;
+	}
 	if (bitmap->next_index >= bitmap->bit_length) {
 		// grow the bitmap (within its allocation)
-		if (bitmap->bit_length > (size_t)bitmap->highest) {
+		if (bitmap->bit_length > last_index) {
 			goto out; // every descriptor number is in use
 		}
 		++bitmap->bit_length;
@@ -113,7 +123,7 @@ void socket_bitmap_put(socket_bitmap_t* bitmap, int socket) {
 
 	pthread_mutex_lock(&bitmap->mutex);
 
-	if (socket > bitmap->highest || bitmap->highest - socket >= bitmap->bit_length) {
+	if (socket < bitmap->lowest || socket > bitmap->highest || bitmap->highest - socket >= bitmap->bit_length) {
 		// not a descriptor we handed out
 		goto out;
 	}
@@ -164,11 +174,14 @@ int socket_bitmap_place(socket_bitmap_t* bitmap, int fd) {
 	while (true) {
 		int slot = socket_bitmap_get(bitmap);
 		if (slot < 0) {
-			// No slot is left: the slots end at the limit the process started with, and a guest that raised its
-			// limit can fill them all. Without a socket the thread or forked child aborts, so take a number
-			// above the slots, or leave fd where it is when there is none.
+			// No slot is left: the slots end at the limit the process started with, and a program that raised
+			// its limit can fill them all. Without a socket the thread or forked child aborts, so take a number
+			// above the slots (still an internal number), or keep fd when it already is one. Never hand back a
+			// number below the internal range.
 			int above = fcntl(fd, F_DUPFD, bitmap->highest + 1);
-			return above >= 0 ? above : fd;
+			if (above >= 0)
+				return above;
+			return fd >= bitmap->lowest ? fd : -1;
 		}
 
 		// an inherited descriptor may already sit on its slot; F_DUPFD would see the
