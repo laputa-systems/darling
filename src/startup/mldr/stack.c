@@ -239,34 +239,50 @@ void FUNCTION_NAME(const char* filepath, struct load_results* lr)
 
 	// Produce executable_path=... for applep
 	executable_buf[sizeof(executable_buf) - 1] = '\0';
-	strncpy(executable_buf, filepath, 4096);
-	if (executable_buf[sizeof(executable_buf) - 1] != '\0')
+	if (lr->exec_path)
 	{
-		fprintf(stderr, "File path was too big\n");
-		exit(1);
-	}
-
-	executable_path = executable_buf;
-
-	if (lr->root_path)
-	{
-		exepath_len = strlen(executable_path);
-
-		if (strncmp(executable_path, lr->root_path, lr->root_path_length) == 0)
+		// Darwin's _NSGetExecutablePath returns the path the caller passed to execve, not
+		// the vchroot-expanded path mldr loaded the image from.
+		strncpy(executable_buf, lr->exec_path, sizeof(executable_buf) - 1);
+		if (executable_buf[sizeof(executable_buf) - 1] != '\0')
 		{
-			memmove(executable_buf, executable_path + lr->root_path_length, exepath_len - lr->root_path_length + 1);
+			fprintf(stderr, "File path was too big\n");
+			exit(1);
 		}
-		else
-		{
-			if (exepath_len + sizeof(SYSTEM_ROOT) > sizeof(executable_buf))
-			{
-				fprintf(stderr, "File path was too big\n");
-				exit(1);
-			}
-			memmove(executable_buf + sizeof(SYSTEM_ROOT) - 1, executable_path, exepath_len + 1);
-			memcpy(executable_buf, SYSTEM_ROOT, sizeof(SYSTEM_ROOT) - 1);
-		}
+
 		executable_path = executable_buf;
+	}
+	else
+	{
+		strncpy(executable_buf, filepath, 4096);
+		if (executable_buf[sizeof(executable_buf) - 1] != '\0')
+		{
+			fprintf(stderr, "File path was too big\n");
+			exit(1);
+		}
+
+		executable_path = executable_buf;
+
+		if (lr->root_path)
+		{
+			exepath_len = strlen(executable_path);
+
+			if (strncmp(executable_path, lr->root_path, lr->root_path_length) == 0)
+			{
+				memmove(executable_buf, executable_path + lr->root_path_length, exepath_len - lr->root_path_length + 1);
+			}
+			else
+			{
+				if (exepath_len + sizeof(SYSTEM_ROOT) > sizeof(executable_buf))
+				{
+					fprintf(stderr, "File path was too big\n");
+					exit(1);
+				}
+				memmove(executable_buf + sizeof(SYSTEM_ROOT) - 1, executable_path, exepath_len + 1);
+				memcpy(executable_buf, SYSTEM_ROOT, sizeof(SYSTEM_ROOT) - 1);
+			}
+			executable_path = executable_buf;
+		}
 	}
 
 	// printk(KERN_NOTICE "Stack top: %p\n", bprm->p);

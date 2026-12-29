@@ -325,6 +325,9 @@ struct load_results {
 	uint32_t bprefs[4];
 	char* root_path;
 	size_t root_path_length;
+	// the executable path as execve reported it in __mldr_execpath (Darwin's apple
+	// vector executable_path), when the exec'ing side supplied one
+	const char* exec_path;
 	// where the dynamic linker is loaded from when that is not root_path, else NULL
 	const char* dylinker_root;
 	unsigned long stack_top;

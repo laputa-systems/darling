@@ -215,6 +215,7 @@ static const char* const skip_env_vars[] = {
 	"__mldr_sockpath=",
 	"__mldr_lifetime_pipe",
 	"__mldr_nofile=",
+	"__mldr_execpath=",
 };
 
 void* __mldr_main_stack_top = NULL;
@@ -351,6 +352,7 @@ int main(int argc, char** argv, char** envp)
 			ENV_VAR_MATCHES("__mldr_bprefs=")   ||
 			ENV_VAR_MATCHES("__mldr_sockpath=") ||
 			ENV_VAR_MATCHES("__mldr_nofile=")   ||
+			ENV_VAR_MATCHES("__mldr_execpath=") ||
 			ENV_VAR_MATCHES("__mldr_layout_retry=")
 		) {
 			size_t len_after = 0;
@@ -849,6 +851,15 @@ static int pass_nofile_on_reexec(void) {
 static void process_special_env(struct load_results* lr) {
 	const char* str;
 	static char root_path[4096];
+	static char exec_path_apple[4096];
+
+	// the executable path execve recorded for Darwin's apple vector (the path the
+	// caller passed, not the vchroot-expanded one mldr loads from)
+	str = getenv("__mldr_execpath");
+	if (str != NULL && str[0] != '\0' && strlen(str) < sizeof(exec_path_apple)) {
+		strcpy(exec_path_apple, str);
+		lr->exec_path = exec_path_apple;
+	}
 
 	lr->bprefs[0] = lr->bprefs[1] = lr->bprefs[2] = lr->bprefs[3] = 0;
 	str = getenv("__mldr_bprefs");
@@ -910,6 +921,7 @@ static void unset_special_env() {
 	unsetenv("__mldr_sockpath");
 	unsetenv("__mldr_lifetime_pipe");
 	unsetenv("__mldr_nofile");
+	unsetenv("__mldr_execpath");
 	unsetenv(LAYOUT_RETRY_ENV);
 	unsetenv(EMU_EXTERNAL_GUEST_ENV);
 	unsetenv(EMU_EXTERNAL_EXEC_PATH_ENV);
