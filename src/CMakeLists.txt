@@ -493,6 +493,12 @@ darling_add_unit(core libtexturecodec)
 darling_add_unit(core libsimple "${CMAKE_CURRENT_BINARY_DIR}/libsimple-darling")
 
 darling_add_unit(core external/libkqueue)
+# libkqueue's hires kevent wait polls the kqueue's epoll descriptor (Darling's internal descriptor range) with
+# ppoll on a pollfd array; an fd_set (1024 descriptors) cannot hold it. ppoll is a libsystem_kernel ext symbol.
+if (TARGET kqueue)
+	target_compile_definitions(kqueue PRIVATE HAVE_DECL_PPOLL=1)
+	target_compile_options(kqueue PRIVATE "SHELL:-include \"${CMAKE_SOURCE_DIR}/src/libkqueue_ppoll.h\"")
+endif ()
 
 # needs to come before libplatform because it generates mig headers that libplatform needs
 darling_add_unit(core external/xnu/darling/src/libsystem_kernel)

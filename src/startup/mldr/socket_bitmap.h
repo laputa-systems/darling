@@ -23,13 +23,15 @@ along with Darling.  If not, see <http://www.gnu.org/licenses/>.
 #include <pthread.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "elfcalls/elfcalls.h"
 
 // Hands out file descriptor numbers counting down from the top of RLIMIT_NOFILE,
-// so that mldr's own sockets and pipes stay out of the way of the guest's descriptors.
+// down to DARLING_INTERNAL_FD_BASE, so that mldr's own sockets and pipes stay out of
+// the way of the program's descriptors (which are the numbers below that base).
 
 // The numbers count down from at most this (see socket_bitmap_get). mldr raises the
 // Linux soft limit of a process to it where the hard limit allows, so that the
-// sockets of the process's threads have room above the guest's own descriptors.
+// sockets of the process's threads have room above the program's own descriptors.
 #define SOCKET_BITMAP_MAX_LIMIT 16384
 
 typedef struct socket_bitmap {
@@ -42,6 +44,11 @@ typedef struct socket_bitmap {
 	uint8_t* bits;
 	size_t bit_length;
 	int highest;
+	// The lowest descriptor number the bitmap hands out; zero in a bitmap whose
+	// range was chosen by its caller (the host tests). socket_bitmap_get sets it to
+	// DARLING_INTERNAL_FD_BASE when it derives the range from RLIMIT_NOFILE, so
+	// mldr's descriptors never take a number a program can own.
+	int lowest;
 } socket_bitmap_t;
 
 int socket_bitmap_get(socket_bitmap_t* bitmap);
@@ -51,7 +58,9 @@ void socket_bitmap_put(socket_bitmap_t* bitmap, int socket);
 // is left open. A number that is already in use, for example by
 // a native library, is never replaced. If `fd` already is on the slot, `fd` itself is
 // returned, so callers close the original only when the result differs from it.
-// When the bitmap has no number left, the result is one above its range, or `fd` itself.
+// When the bitmap has no number left, the result is one above its range (still in
+// Darling's internal range), or `fd` itself when `fd` already is an internal
+// descriptor, or -1 when no internal number can be had.
 int socket_bitmap_place(socket_bitmap_t* bitmap, int fd);
 
 // Called around fork() so that the child gets a consistent copy of the bitmap

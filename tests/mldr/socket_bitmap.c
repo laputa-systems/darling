@@ -317,6 +317,35 @@ static int test_default_top_is_capped(void)
 	return 0;
 }
 
+// mldr's bitmap stops at DARLING_INTERNAL_FD_BASE: the numbers below it are the program's.
+static int test_internal_range(void)
+{
+	socket_bitmap_t placing = {
+		.mutex = PTHREAD_MUTEX_INITIALIZER,
+		.highest = DARLING_INTERNAL_FD_BASE + 1,
+		.lowest = DARLING_INTERNAL_FD_BASE,
+	};
+	int first = socket_bitmap_get(&placing);
+	int second = socket_bitmap_get(&placing);
+	int none = socket_bitmap_get(&placing);
+
+	if (first != DARLING_INTERNAL_FD_BASE + 1 || second != DARLING_INTERNAL_FD_BASE || none != -1)
+	{
+		printf("FAIL: internal range gave %d, %d, %d\n", first, second, none);
+		return 1;
+	}
+	socket_bitmap_put(&placing, second);
+	socket_bitmap_put(&placing, first);
+	if (socket_bitmap_get(&placing) != DARLING_INTERNAL_FD_BASE + 1)
+	{
+		printf("FAIL: freed internal slots were not handed out again\n");
+		return 1;
+	}
+	// a number below the range that was never handed out is not ours to free
+	socket_bitmap_put(&placing, DARLING_INTERNAL_FD_BASE - 1);
+	return 0;
+}
+
 int main(void)
 {
 	int keepers[LONG_LIVED];
@@ -367,6 +396,8 @@ int main(void)
 	if (test_default_top_is_capped() != 0)
 		return 1;
 	if (test_place_when_every_slot_is_held() != 0)
+		return 1;
+	if (test_internal_range() != 0)
 		return 1;
 
 	printf("socket_bitmap: OK\n");
