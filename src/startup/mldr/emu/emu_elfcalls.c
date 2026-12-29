@@ -1539,6 +1539,11 @@ long emu_elfcalls_dispatch(uint32_t index, struct emu_x86_64_state* state)
 				? (uint64_t)(int64_t)g_host_elfcalls.memory_written((const void*)(uintptr_t)state->rdi, (size_t)state->rsi)
 				: (uint64_t)(int64_t)-1;
 			break;
+		case 37: // inherited_rlimit_data
+			ret = g_host_elfcalls.inherited_rlimit_data
+				? (uint64_t)(int64_t)g_host_elfcalls.inherited_rlimit_data((unsigned long long*)(uintptr_t)state->rdi)
+				: (uint64_t)(int64_t)-1;
+			break;
 		default:
 			return -ENOSYS;
 	}

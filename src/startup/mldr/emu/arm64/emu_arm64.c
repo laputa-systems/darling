@@ -684,6 +684,16 @@ static long dispatch_elfcall(uint32_t index, struct darling_emu_arm64_state* sta
 			return -1;
 		return result;
 	}
+	case ELFCALL_INDEX(inherited_rlimit_data): {
+		unsigned long long limits[2];
+		if (!emu_arm64_vm_access(&guest_vm, x[0], sizeof(limits), PROT_WRITE))
+			return -1;
+		const int result = host_elfcalls->inherited_rlimit_data
+			? host_elfcalls->inherited_rlimit_data(limits) : -1;
+		if (result == 0 && !emu_arm64_vm_write(&guest_vm, x[0], limits, sizeof(limits)))
+			return -1;
+		return result;
+	}
 	case ELFCALL_INDEX(sysconf):
 		return host_elfcalls->sysconf((int)x[0]);
 	case ELFCALL_GUEST_HWCAP:

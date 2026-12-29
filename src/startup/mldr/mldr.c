@@ -178,6 +178,7 @@ static void seal_segment(const char* name, uintptr_t address, uint64_t file_size
 static void process_special_env(struct load_results* lr);
 static void reserve_descriptor_space(void);
 static int pass_nofile_on_reexec(void);
+static int pass_rlimit_data_on_reexec(void);
 static void start_thread(struct load_results* lr);
 static bool is_kernel_at_least(int major, int minor);
 static void* compatible_mmap(void *addr, size_t length, int prot, int flags, int fd, off_t offset);
@@ -215,6 +216,7 @@ static const char* const skip_env_vars[] = {
 	"__mldr_sockpath=",
 	"__mldr_lifetime_pipe",
 	"__mldr_nofile=",
+	"__mldr_rlimit_data=",
 	"__mldr_execpath=",
 };
 
@@ -225,6 +227,9 @@ static int kernel_minor = -1;
 
 static unsigned int inherited_nofile[2];
 static bool have_inherited_nofile = false;
+// the Darwin RLIMIT_DATA values of the process that exec'd us
+static unsigned long long inherited_rlimit_data[2];
+static bool have_inherited_rlimit_data = false;
 
 int main(int argc, char** argv, char** envp)
 {
@@ -352,6 +357,7 @@ int main(int argc, char** argv, char** envp)
 			ENV_VAR_MATCHES("__mldr_bprefs=")   ||
 			ENV_VAR_MATCHES("__mldr_sockpath=") ||
 			ENV_VAR_MATCHES("__mldr_nofile=")   ||
+			ENV_VAR_MATCHES("__mldr_rlimit_data=") ||
 			ENV_VAR_MATCHES("__mldr_execpath=") ||
 			ENV_VAR_MATCHES("__mldr_layout_retry=")
 		) {
@@ -790,7 +796,7 @@ static void maybe_exec_external_emulator(uint32_t cputype, char** argv)
 
 	// The emulator sets the loader's argv[0] itself, so a path given after the '!' in argv[0] travels in the
 	// environment. A path taken from argv[1] is still argv[1] for the loader.
-	if (pass_nofile_on_reexec() != 0 || setenv(EMU_EXTERNAL_GUEST_ENV, arch, 1) != 0 ||
+	if (pass_nofile_on_reexec() != 0 || pass_rlimit_data_on_reexec() != 0 || setenv(EMU_EXTERNAL_GUEST_ENV, arch, 1) != 0 ||
 			(exec_path_explicit && setenv(EMU_EXTERNAL_EXEC_PATH_ENV, exec_path, 1) != 0))
 	{
 		perror("mldr: cannot set the environment for the external emulator");
@@ -844,6 +850,20 @@ static int pass_nofile_on_reexec(void) {
 
 	snprintf(value, sizeof(value), "%u,%u", inherited_nofile[0], inherited_nofile[1]);
 	return setenv("__mldr_nofile", value, 1);
+}
+
+// RLIMIT_DATA survives execve the same way; libsystem_kernel reads it back
+// through elfcalls (inherited_rlimit_data).
+static int pass_rlimit_data_on_reexec(void) {
+	char value[64];
+
+	if (!have_inherited_rlimit_data) {
+		return 0;
+	}
+
+	snprintf(value, sizeof(value), "%llu,%llu",
+		inherited_rlimit_data[0], inherited_rlimit_data[1]);
+	return setenv("__mldr_rlimit_data", value, 1);
 }
 
 // Given that there's no proper way of passing special parameters to the binary loader
@@ -901,6 +921,19 @@ static void process_special_env(struct load_results* lr) {
 		}
 	}
 
+	// the Darwin RLIMIT_DATA of the process that exec'd us; libsystem_kernel
+	// keeps it apart from the Linux limit
+	str = getenv("__mldr_rlimit_data");
+
+	if (str != NULL) {
+		unsigned long long cur, max;
+		if (sscanf(str, "%llu,%llu", &cur, &max) == 2 && cur <= max) {
+			inherited_rlimit_data[0] = cur;
+			inherited_rlimit_data[1] = max;
+			have_inherited_rlimit_data = true;
+		}
+	}
+
 	reserve_descriptor_space();
 
 	str = getenv("__mldr_DYLD_ROOT_PATH");
@@ -921,6 +954,7 @@ static void unset_special_env() {
 	unsetenv("__mldr_sockpath");
 	unsetenv("__mldr_lifetime_pipe");
 	unsetenv("__mldr_nofile");
+	unsetenv("__mldr_rlimit_data");
 	unsetenv("__mldr_execpath");
 	unsetenv(LAYOUT_RETRY_ENV);
 	unsetenv(EMU_EXTERNAL_GUEST_ENV);
@@ -937,6 +971,16 @@ int __mldr_inherited_nofile_limit(unsigned int limits[2]) {
 
 	limits[0] = inherited_nofile[0];
 	limits[1] = inherited_nofile[1];
+	return 0;
+};
+
+int __mldr_inherited_rlimit_data(unsigned long long limits[2]) {
+	if (!have_inherited_rlimit_data) {
+		return -1;
+	}
+
+	limits[0] = inherited_rlimit_data[0];
+	limits[1] = inherited_rlimit_data[1];
 	return 0;
 };
 
@@ -1223,7 +1267,7 @@ static void ensure_top_range_free(struct load_results* lr, bool is_64_bit, unsig
 
 	char count[16];
 	snprintf(count, sizeof(count), "%d", retries + 1);
-	if (pass_nofile_on_reexec() != 0 || setenv(LAYOUT_RETRY_ENV, count, 1) != 0)
+	if (pass_nofile_on_reexec() != 0 || pass_rlimit_data_on_reexec() != 0 || setenv(LAYOUT_RETRY_ENV, count, 1) != 0)
 		return;
 
 	execv(selfpath, lr->argv);

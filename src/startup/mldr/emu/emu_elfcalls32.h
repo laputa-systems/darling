@@ -17,7 +17,7 @@ extern "C" {
 // Implemented: dlopen, dlclose, dlsym, dlerror and dl*_fatal (32-bit refcounted handles, < 4 GiB dlsym stubs and
 // per-thread guest dlerror buffers), exit, get_errno, sysconf, darling_thread_create, darling_thread_terminate,
 // darling_thread_get_stack (below 4 GiB), sem_*, shm_*, malloc, free and realloc (guest memory, below 4 GiB),
-// dserver_socket_address (a guest copy), inherited_nofile_limit (copied out fault-safely), native_fork, postfork_child,
+// dserver_socket_address (a guest copy), inherited_nofile_limit and inherited_rlimit_data (copied out fault-safely), native_fork, postfork_child,
 // free_host_block, and the darlingserver per-thread socket and process lifetime pipe calls. Unset host hooks log once and return NULL/-1.
 //
 // Builds the table, in guest memory, on the first call and returns its guest address; later calls return the same one

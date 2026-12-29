@@ -42,7 +42,7 @@ static const char* const g_names[DARLING_EMU_ELFCALL_COUNT] = {
 	EC_NAME(dserver_per_thread_socket_refresh), EC_NAME(dserver_close_socket), EC_NAME(dserver_get_process_lifetime_pipe),
 	EC_NAME(dserver_process_lifetime_pipe_refresh), EC_NAME(dserver_close_process_lifetime_pipe), EC_NAME(native_fork),
 	EC_NAME(inherited_nofile_limit), EC_NAME(postfork_child), EC_NAME(free_host_block), EC_NAME(linux_signal_syscall),
-	EC_NAME(memory_written),
+	EC_NAME(memory_written), EC_NAME(inherited_rlimit_data),
 };
 
 #define STUB_SIZE EMU_STUB32_SIZE
@@ -133,6 +133,7 @@ static long failure_value(uint32_t index)
 	case EC_INDEX(dlclose): case EC_INDEX(dlclose_fatal): case EC_INDEX(darling_thread_terminate):
 	case EC_INDEX(sem_wait): case EC_INDEX(sem_trywait): case EC_INDEX(sem_post): case EC_INDEX(sem_close):
 	case EC_INDEX(sem_unlink): case EC_INDEX(shm_open): case EC_INDEX(shm_unlink): case EC_INDEX(memory_written):
+	case EC_INDEX(inherited_rlimit_data):
 		return -1;
 	default:
 		return -ENOSYS;
@@ -784,6 +785,14 @@ long emu_elfcalls32_dispatch(uint32_t index, struct emu_i386_state* state)
 	case EC_INDEX(inherited_nofile_limit): { // the host fills a local pair, which is copied out fault-safely
 		unsigned int limits[2] = { 0, 0 };
 		ret = CALL(inherited_nofile_limit, limits);
+		if (ret == 0 && ((uint64_t)arg[0] + sizeof(limits) > EMU_GUEST32_TOP ||
+		    emu_copy_to_guest((void*)(uintptr_t)arg[0], limits, sizeof(limits)) != 0))
+			ret = -EFAULT;
+		break;
+	}
+	case EC_INDEX(inherited_rlimit_data): { // same for the Darwin RLIMIT_DATA pair
+		unsigned long long limits[2] = { 0, 0 };
+		ret = CALL(inherited_rlimit_data, limits);
 		if (ret == 0 && ((uint64_t)arg[0] + sizeof(limits) > EMU_GUEST32_TOP ||
 		    emu_copy_to_guest((void*)(uintptr_t)arg[0], limits, sizeof(limits)) != 0))
 			ret = -EFAULT;

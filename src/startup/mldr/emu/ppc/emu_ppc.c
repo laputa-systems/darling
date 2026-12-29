@@ -298,6 +298,14 @@ static enum emu_ppc_next ppc_elf_call(struct emu_ppc_cpu* cpu, uint32_t index)
 			emu_copy_to_guest((void*)(uintptr_t)frame[1], limits, sizeof(limits));
 		}
 	}
+	if (index == ELF_CALL_INDEX(inherited_rlimit_data) && (int32_t)cpu->gpr[3] == 0 && frame[1] != 0) {
+		unsigned long long limits[2];
+		if (emu_copy_from_guest(limits, (const void*)(uintptr_t)frame[1], sizeof(limits)) == 0) {
+			limits[0] = __builtin_bswap64(limits[0]);
+			limits[1] = __builtin_bswap64(limits[1]);
+			emu_copy_to_guest((void*)(uintptr_t)frame[1], limits, sizeof(limits));
+		}
+	}
 	return state.unwind_thread ? EMU_PPC_STOP : EMU_PPC_CONTINUE;
 }
 

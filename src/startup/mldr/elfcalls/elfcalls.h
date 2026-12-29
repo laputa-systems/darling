@@ -113,6 +113,11 @@ struct elf_calls
 	// other) still sees every write into it, whoever looked since. Callers that ask about the very same range share its
 	// record. For private memory of this process: writes made through another mapping of the same memory are not seen.
 	int (*memory_written)(const void* address, size_t length);
+
+	// The Darwin RLIMIT_DATA soft and hard values passed on by the Darling
+	// process that exec'd this one. Returns 0 and fills limits, or -1 if
+	// there are none (the host limit applies).
+	int (*inherited_rlimit_data)(unsigned long long limits[2]);
 };
 
 // Only the emulated ARM64 loader publishes this extension and its full size.

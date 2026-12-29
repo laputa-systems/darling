@@ -565,6 +565,36 @@ static void mldr_rewrite_tsd_reads(int fd, off_t file_offset, bool subpage_fallb
 
 #endif /* GEN_64BIT && __aarch64__ */
 
+
+#if defined(GEN_64BIT) && (defined(__aarch64__) || defined(__arm64__))
+#ifndef MAP_NORESERVE
+#define MAP_NORESERVE 0
+#endif
+#ifndef MAP_FIXED_NOREPLACE
+#define MAP_FIXED_NOREPLACE 0x100000
+#endif
+// macOS 27 arm64 maps the dyld shared cache and its guard regions into every
+// process; on macOS 27.3 they span [0x180000000, 0x7000000000), 442 GiB.
+// XNU's setrlimit(RLIMIT_DATA) refuses a soft limit below the process's VM map
+// size (vm_map_set_data_limit), so limits like 1 GiB fail with EINVAL there
+// and the limit stays unlimited. Darling maps dylibs one by one instead of
+// from a shared cache, so nothing occupies that range: reserve the same size
+// at an unused high address (below the 47-bit pointer ceiling and the arm64
+// Mach VM limit) to give the guest's VM map size and RLIMIT_DATA contract
+// macOS's shape. libsystem_kernel's datalimit.c explains the syscall side.
+#define MLDR_DARWIN_VA_RESERVATION_BASE UINT64_C(0x10000000000) /* 1 TiB */
+#define MLDR_DARWIN_VA_RESERVATION_SIZE UINT64_C(0x6e80000000)  /* 442 GiB */
+static void mldr_reserve_darwin_shared_cache_span(void)
+{
+	static int done = 0;
+	if (done)
+		return;
+	done = 1;
+	mmap((void*) (uintptr_t) MLDR_DARWIN_VA_RESERVATION_BASE, (size_t) MLDR_DARWIN_VA_RESERVATION_SIZE,
+		PROT_NONE, MAP_ANONYMOUS | MAP_PRIVATE | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
+}
+#endif
+
 // Definitions:
 // FUNCTION_NAME (load32/load64)
 // SEGMENT_STRUCT (segment_command/SEGMENT_STRUCT)
@@ -679,6 +709,11 @@ void FUNCTION_NAME(int fd, bool expect_dylinker, struct load_results* lr)
 		exit(1);
 	}
 #endif
+#if defined(GEN_64BIT) && (defined(__aarch64__) || defined(__arm64__))
+	if (header.cputype == CPU_TYPE_ARM64 && !lr->emulated_arm64)
+		mldr_reserve_darwin_shared_cache_span();
+#endif
+
 #if defined(GEN_32BIT) && DARLING_EMU_GUEST32
 	// the dynamic linker too: it must be of the executable's architecture
 	if (header.cputype != lr->cputype)
