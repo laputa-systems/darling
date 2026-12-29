@@ -9,7 +9,7 @@
 	url = ../darling-libcxxabi.git
 [submodule "src/external/libkqueue"]
 	path = src/external/libkqueue
-	url = ../darling-libkqueue.git
+	url = https://github.com/laputa-systems/darling-libkqueue.git
 [submodule "src/external/zlib"]
 	path = src/external/zlib
 	url = ../darling-zlib.git
