@@ -4498,9 +4498,20 @@ jobmgr_callback(void *obj, struct kevent *kev)
 		break;
 	case EVFILT_SIGNAL:
 		switch (kev->ident) {
+#ifdef DARLING
+		case SIGCHLD:
+			// Orphans adopted by launchd (the nonroot subreaper) are reaped as soon as
+			// they exit, as XNU reaps children whose parent is gone.
+			jobmgr_reap_orphans();
+			break;
 		case SIGTERM:			
 			jobmgr_log(jm, LOG_DEBUG, "Got SIGTERM. Shutting down.");
 			return launchd_shutdown();
+#else
+		case SIGTERM:			
+			jobmgr_log(jm, LOG_DEBUG, "Got SIGTERM. Shutting down.");
+			return launchd_shutdown();
+#endif
 		case SIGUSR1:
 			return calendarinterval_callback();
 		case SIGUSR2:
@@ -7163,6 +7174,7 @@ jobmgr_new(jobmgr_t jm, mach_port_t requestorport, mach_port_t transfer_port, bo
 		(void)jobmgr_assumes_zero_p(jmr, kevent_mod(SIGUSR2, EVFILT_SIGNAL, EV_ADD, 0, 0, jmr));
 		(void)jobmgr_assumes_zero_p(jmr, kevent_mod(SIGINFO, EVFILT_SIGNAL, EV_ADD, 0, 0, jmr));
 #ifdef DARLING
+		(void)jobmgr_assumes_zero_p(jmr, kevent_mod(SIGCHLD, EVFILT_SIGNAL, EV_ADD, 0, 0, jmr));
 		(void)jobmgr_assumes_zero_p(jmr, kevent_mod((uintptr_t)&orphan_reap_timer, EVFILT_TIMER, EV_ADD, NOTE_SECONDS, 5, jmr));
 #endif
 		(void)jobmgr_assumes_zero_p(jmr, kevent_mod(0, EVFILT_FS, EV_ADD, VQ_MOUNT|VQ_UNMOUNT|VQ_UPDATE, 0, jmr));
