@@ -7,6 +7,16 @@
 
 #define DARLING_ELFCALLS_HAS_ARM64_GUEST_HWCAP 1
 
+// A Darwin program's descriptors are the numbers below OPEN_MAX (sys/syslimits.h), 10240.
+// Darling keeps its own descriptors out of that space: the darlingserver RPC socket of each
+// thread, the process lifetime watch, the path-resolution prefix, the mount table and
+// libkqueue's backing descriptors live at DARLING_INTERNAL_FD_BASE and above, where mldr's
+// socket bitmap and libsystem_kernel's darling_internal_fd() place them. libsystem_kernel
+// treats the numbers below the base as the program's and never allocates, looks up,
+// duplicates, closes or inherits an internal one on the program's behalf.
+#define DARLING_OPEN_MAX 10240
+#define DARLING_INTERNAL_FD_BASE DARLING_OPEN_MAX
+
 struct darling_thread_create_callbacks {
 	unsigned int (*thread_self_trap)(void);
 	void (*thread_set_tsd_base)(void*, int);
