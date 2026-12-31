@@ -1301,12 +1301,33 @@ static void setup_space(struct load_results* lr, bool is_64_bit) {
 		size = PAGE_ALIGN(size);
 	}
 #endif
-	ensure_top_range_free(lr, is_64_bit, size);
+	// LC_MAIN's stack size, when nonzero, is the usable main stack size and
+	// overrides the inherited soft RLIMIT_STACK (XNU kern_exec.c
+	// create_unix_stack): map it now with a guard page below it. XNU adds a
+	// PAGE_SIZE guard to a custom stack allocation and leaves it PROT_NONE;
+	// without an explicit size the inherited limit stays the default.
+	unsigned long map_size = size;
+	unsigned long guard_size = 0;
+	if (lr->stack_size != 0) {
+		long host_page = sysconf(_SC_PAGESIZE);
+		const unsigned long page = host_page > 0 ? (unsigned long)host_page : (unsigned long)PAGE_SIZE;
+		if (lr->stack_size > ULONG_MAX - (page - 1) - page) {
+			fprintf(stderr, "Main stack size %lu is too large\n", lr->stack_size);
+			exit(1);
+		}
+		unsigned long usable = (lr->stack_size + page - 1) & ~(page - 1);
+		if (usable == 0)
+			usable = page;
+		size = usable;
+		guard_size = page;
+		map_size = usable + page;
+	}
+	ensure_top_range_free(lr, is_64_bit, map_size);
 
 #if DARLING_EMU_GUEST32
 	if (mldr_emulated32(lr)) {
 		// guest memory: the commpage and the stack below it are placed by the guest's allocator
-		emu_space32_setup(lr, size);
+		emu_space32_setup(lr, map_size);
 		// the host libraries the guest calls allocate below 4 GiB from now on, so that the guest can hold what they
 		// return (emu/emu_lowheap32.h)
 		if (mldr_lowheap32_wanted(lr))
@@ -1337,13 +1358,23 @@ static void setup_space(struct load_results* lr, bool is_64_bit) {
 	mldr_apply_exec_policy(lr, false, 0);
 
 	lr->stack_map_size = size;
+	if (guard_size != 0) {
+		if (compatible_mmap((void*)(lr->stack_top - size - guard_size), guard_size, PROT_NONE,
+				MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) == MAP_FAILED) {
+			fprintf(stderr, "Failed to allocate stack guard of %lu bytes: %d (%s)\n", guard_size, errno, strerror(errno));
+			exit(1);
+		}
+	}
 	if (compatible_mmap((void*)(lr->stack_top - size), size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE | MAP_GROWSDOWN, -1, 0) == MAP_FAILED) {
 		fprintf(stderr, "Failed to allocate stack of %lu bytes: %d (%s)\n", size, errno, strerror(errno));
 		exit(1);
 	}
 #if DARLING_EMU_GUEST_ARM64
-	if (lr->emulated_arm64)
+	if (lr->emulated_arm64) {
+		if (guard_size != 0)
+			emu_arm64_register_memory(lr->stack_top - size - guard_size, guard_size, PROT_NONE);
 		emu_arm64_register_memory(lr->stack_top - size, size, PROT_READ | PROT_WRITE);
+	}
 #endif
 #if DARLING_EMU_GUEST32
 	}

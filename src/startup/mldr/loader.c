@@ -72,6 +72,50 @@ static void load(const char* path, cpu_type_t cpu, bool expect_dylinker, char** 
 static void setup_space(struct load_results* lr, bool is_64_bit);
 static void* compatible_mmap(void *addr, size_t length, int prot, int flags, int fd, off_t offset);
 
+#ifndef MLDR_LC_MAIN_STACK_SIZE_DEFINED
+#define MLDR_LC_MAIN_STACK_SIZE_DEFINED
+// XNU reads LC_MAIN's stack size before it creates the main thread stack
+// (bsd/kern/mach_loader.c load_main, bsd/kern/kern_exec.c create_unix_stack).
+// mldr maps its stack in setup_space() before parsing the load commands, so read
+// the requested size from the image first. Returns 0 when there is none.
+static uint64_t mldr_lc_main_stack_size(int fd, off_t slice_offset, size_t header_size,
+                                        uint32_t ncmds, uint32_t sizeofcmds, bool swapped)
+{
+	uint64_t stack_size = 0;
+	uint32_t p = 0;
+	for (uint32_t i = 0; i < ncmds; i++)
+	{
+		if (p > sizeofcmds || sizeofcmds - p < sizeof(struct load_command))
+			break;
+		struct load_command lc;
+		if (pread(fd, &lc, sizeof(lc), slice_offset + (off_t)header_size + (off_t)p) != sizeof(lc))
+			break;
+		if (swapped)
+		{
+			lc.cmd = __builtin_bswap32(lc.cmd);
+			lc.cmdsize = __builtin_bswap32(lc.cmdsize);
+		}
+		if (lc.cmdsize < sizeof(lc) || lc.cmdsize > sizeofcmds - p)
+			break;
+		if (lc.cmd == LC_MAIN && lc.cmdsize >= sizeof(struct entry_point_command))
+		{
+			struct entry_point_command epc;
+			if (pread(fd, &epc, sizeof(epc), slice_offset + (off_t)header_size + (off_t)p) != sizeof(epc))
+				break;
+			if (swapped)
+			{
+				epc.entryoff = __builtin_bswap64(epc.entryoff);
+				epc.stacksize = __builtin_bswap64(epc.stacksize);
+			}
+			if (epc.stacksize > stack_size)
+				stack_size = epc.stacksize;
+		}
+		p += lc.cmdsize;
+	}
+	return stack_size;
+}
+#endif
+
 // What the loader maps for the image. An emulated 32-bit image (i386, PowerPC) is guest memory: its addresses must lie below
 // 4 GiB and are the allocator's to hand out (and to know), which a 64-bit host's mmap(NULL) does not do.
 // Everything else uses the host's calls as before.
@@ -660,11 +704,18 @@ void FUNCTION_NAME(int fd, bool expect_dylinker, struct load_results* lr)
 			exit(1);
 		}
 		lr->cputype = header.cputype;
+		const uint64_t requested_stack = mldr_lc_main_stack_size(fd, fat_offset, sizeof(header),
+		                                                        header.ncmds, header.sizeofcmds, false);
+		if (requested_stack > lr->stack_size)
+			lr->stack_size = requested_stack;
 		setup_space(lr, true);
 #elif defined(GEN_32BIT)
 #if DARLING_EMU_GUEST32
-		if (header.magic == MH_CIGAM)
+		const bool swapped_header = header.magic == MH_CIGAM;
+		if (swapped_header)
 			mldr_macho_swap_header32(&header);
+#else
+		const bool swapped_header = false;
 #endif
 		lr->_32on64 = true;
 		lr->cputype = header.cputype;
@@ -678,6 +729,10 @@ void FUNCTION_NAME(int fd, bool expect_dylinker, struct load_results* lr)
 		lr->emulated_i386 = header.cputype == CPU_TYPE_X86;
 		lr->emulated_ppc = header.cputype == CPU_TYPE_POWERPC;
 #endif
+		const uint64_t requested_stack = mldr_lc_main_stack_size(fd, fat_offset, sizeof(header),
+		                                                        header.ncmds, header.sizeofcmds, swapped_header);
+		if (requested_stack > lr->stack_size)
+			lr->stack_size = requested_stack;
 		setup_space(lr, false);
 #else
 		#error Unsupported architecture
