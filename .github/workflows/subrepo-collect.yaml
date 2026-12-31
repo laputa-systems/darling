@@ -58,7 +58,9 @@ jobs:
       deb-date: ${{ steps.plan.outputs.deb-date }}
     steps:
     - name: Checkout Darling
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        persist-credentials: false
 
     # Pull requests from forks read the store of the repository they target and cannot write to it.
     - name: Plan
@@ -76,7 +78,7 @@ jobs:
         echo "native=$(jq -c '.native' plan.json)" >> "$GITHUB_OUTPUT"
         jq -r '.entries[] | "\(.unit) \(.arch) \(.base) \(if .hit then "store hit" else "miss" end)"' plan.json | tee -a "$GITHUB_STEP_SUMMARY"
 
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: subrepo-plan
         overwrite: true
@@ -162,7 +164,9 @@ jobs:
     container: ${{ fromJSON(needs.image.outputs.container-arm64) }}
     steps:
     - name: Checkout Darling
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        persist-credentials: false
 
     - name: Install dependencies
       if: ${{ needs.image.outputs.container-arm64 == 'null' }}
@@ -170,13 +174,13 @@ jobs:
         sudo apt-get update && sudo apt-get install -y devscripts equivs debhelper zstd jq
         sudo mk-build-deps -i -r -t "apt-get --no-install-recommends -y" debian/control
 
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         name: subrepo-plan
         path: plan
 
     - name: Download native arm64 unit built in this run
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       continue-on-error: true
       with:
         name: subrepo-built-native-arm64-0-native-0
@@ -201,7 +205,7 @@ jobs:
         ls -l dist-arm64
 
     - name: Upload native arm64 deb
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: deb-native-arm64
         overwrite: true
@@ -218,7 +222,9 @@ jobs:
     container: ${{ fromJSON(needs.image.outputs.container) }}
     steps:
     - name: Checkout Darling
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        persist-credentials: false
 
     - name: Install dependencies
       if: ${{ needs.image.outputs.container == 'null' }}
@@ -226,13 +232,13 @@ jobs:
         sudo apt-get update && sudo apt-get install -y devscripts equivs debhelper zstd jq
         sudo mk-build-deps -i -r -t "apt-get --no-install-recommends -y" debian/control
 
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         name: subrepo-plan
         path: plan
 
     - name: Download the units built in this run
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       continue-on-error: true
       with:
         pattern: subrepo-built-*
@@ -240,12 +246,16 @@ jobs:
         merge-multiple: true
 
     - name: Download darling-core-native (arm64)
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         name: deb-native-arm64
         path: dist-arm64
 
     # debian/rules compiles elfdep from these headers to find the packages' host libraries
+    - name: Resolve relative submodule URLs against Darling upstream
+      if: github.repository == 'laputa-systems/darling'
+      run: git remote set-url origin https://github.com/darlinghq/darling.git
+
     - name: Fetch the Mach-O headers
       env:
         SUBMODULE_BASE: ${{ vars.SUBREPO_SUBMODULE_BASE }}
@@ -317,7 +327,7 @@ jobs:
         ls /usr/libexec/darling | head
 
     - name: Upload artifacts
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: debs-subrepo
         overwrite: true
