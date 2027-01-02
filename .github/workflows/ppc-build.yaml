@@ -51,7 +51,7 @@ jobs:
         shell: bash
     steps:
     - name: Checkout Darling
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       with:
         submodules: false
         persist-credentials: false
@@ -62,6 +62,10 @@ jobs:
     # The same checkout as the DEB job: the SDK headers the toolchain's sysroot is made of are links into about 90
     # submodules, and the configure reads most of the others. icu and swift are served from the metered LFS server, so
     # their objects are cached (keyed on the two gitlinks) and the smudge is skipped.
+    - name: Resolve relative submodule URLs against Darling upstream
+      if: github.repository == 'laputa-systems/darling'
+      run: git remote set-url origin https://github.com/darlinghq/darling.git
+
     - name: Checkout submodules
       env:
         GIT_LFS_SKIP_SMUDGE: 1
@@ -74,7 +78,7 @@ jobs:
         echo "swift=$(git rev-parse HEAD:src/external/swift)" >> "$GITHUB_OUTPUT"
 
     - name: Restore LFS objects
-      uses: actions/cache@v4
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: |
           .git/modules/src/external/icu/lfs
@@ -134,7 +138,7 @@ jobs:
 
     - name: Restore the toolchain
       id: cache
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: ~/ppc-toolchain
         key: ppc-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ steps.tc.outputs.inputs }}-${{ hashFiles('tools/ppc-toolchain/build.sh', 'tools/ppc-toolchain/versions.env') }}
@@ -153,7 +157,7 @@ jobs:
     # hour of GCC away.
     - name: Save the toolchain
       if: steps.cache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: ~/ppc-toolchain
         key: ${{ steps.cache.outputs.cache-primary-key }}
@@ -173,7 +177,7 @@ jobs:
     # The entry is this job's own (no restore from the DEB job's); a run restores the newest one of its own branch,
     # else of the default branch.
     - name: Restore ccache
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: ~/.ccache
         key: ccache-ppc-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -313,7 +317,7 @@ jobs:
 
     - name: Upload the ppc slices
       if: success()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: ppc-slices
         path: ${{ runner.temp }}/ppc-slices.tar.gz
@@ -329,7 +333,7 @@ jobs:
     # still good. Other pull requests restore the default branch's entry and save nothing.
     - name: Save ccache
       if: always() && (github.ref_name == github.event.repository.default_branch || github.event_name == 'pull_request')
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: ~/.ccache
         key: ccache-ppc-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -365,7 +369,7 @@ jobs:
 
     - name: Upload the logs of a failure
       if: failure() || cancelled()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: ppc-build-logs
         path: |

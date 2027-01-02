@@ -15,6 +15,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
+permissions:
+  contents: read
+
 jobs:
   # Builds of branches in this repository wait for a maintainer's approval in
   # the ci-approval environment. Pushes to the default branch and manual runs
@@ -39,7 +42,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout Darling
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        persist-credentials: false
 
     # The only LFS-backed submodules are src/external/icu (an 8.4MB ICU data
     # blob) and src/external/swift (35MB of prebuilt dylibs), both served from
@@ -47,6 +52,10 @@ jobs:
     # of every run came to ~200GB a month. Skip the smudge here and restore the
     # objects from the cache below, keyed on the two gitlinks, so the server is
     # only hit when one of those submodules actually moves.
+    - name: Resolve relative submodule URLs against Darling upstream
+      if: github.repository == 'laputa-systems/darling'
+      run: git remote set-url origin https://github.com/darlinghq/darling.git
+
     - name: Checkout submodules
       env:
         GIT_LFS_SKIP_SMUDGE: 1
@@ -59,7 +68,7 @@ jobs:
         echo "swift=$(git rev-parse HEAD:src/external/swift)" >> "$GITHUB_OUTPUT"
 
     - name: Restore LFS objects
-      uses: actions/cache@v4
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: |
           .git/modules/src/external/icu/lfs
@@ -104,7 +113,7 @@ jobs:
         EOF
 
     - name: Restore ccache
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: ~/.ccache
         key: ccache-deb-amd64-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -133,7 +142,7 @@ jobs:
     # end still leaves its object files behind for the next run.
     - name: Save ccache
       if: always() && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: ~/.ccache
         key: ccache-deb-amd64-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -143,7 +152,7 @@ jobs:
         mkdir dist && mv ../*.deb dist
 
     - name: Upload artifacts
-      uses: actions/upload-artifact@v4.1.0
+      uses: actions/upload-artifact@1eb3cb2b3e0f29609092a73eb033bb759a334595 # v4.1.0
       with:
         name: debs
         path: dist/
@@ -158,7 +167,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout Darling
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        persist-credentials: false
 
     # The only LFS-backed submodules are src/external/icu (an 8.4MB ICU data
     # blob) and src/external/swift (35MB of prebuilt dylibs), both served from
@@ -166,6 +177,10 @@ jobs:
     # of every run came to ~200GB a month. Skip the smudge here and restore the
     # objects from the cache below, keyed on the two gitlinks, so the server is
     # only hit when one of those submodules actually moves.
+    - name: Resolve relative submodule URLs against Darling upstream
+      if: github.repository == 'laputa-systems/darling'
+      run: git remote set-url origin https://github.com/darlinghq/darling.git
+
     - name: Checkout submodules
       env:
         GIT_LFS_SKIP_SMUDGE: 1
@@ -178,7 +193,7 @@ jobs:
         echo "swift=$(git rev-parse HEAD:src/external/swift)" >> "$GITHUB_OUTPUT"
 
     - name: Restore LFS objects
-      uses: actions/cache@v4
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: |
           .git/modules/src/external/icu/lfs
@@ -203,7 +218,7 @@ jobs:
         mkdir source && mv ../*~$(lsb_release -cs)[-._]* source
 
     - name: Upload artifacts
-      uses: actions/upload-artifact@v4.1.0
+      uses: actions/upload-artifact@1eb3cb2b3e0f29609092a73eb033bb759a334595 # v4.1.0
       with:
         name: 'deb-source'
         path: source/
@@ -212,8 +227,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout Darling
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       with:
+        persist-credentials: false
         path: source/darling
 
     # The only LFS-backed submodules are src/external/icu (an 8.4MB ICU data
@@ -222,6 +238,11 @@ jobs:
     # of every run came to ~200GB a month. Skip the smudge here and restore the
     # objects from the cache below, keyed on the two gitlinks, so the server is
     # only hit when one of those submodules actually moves.
+    - name: Resolve relative submodule URLs against Darling upstream
+      if: github.repository == 'laputa-systems/darling'
+      working-directory: source/darling
+      run: git remote set-url origin https://github.com/darlinghq/darling.git
+
     - name: Checkout submodules
       working-directory: source/darling
       env:
@@ -236,7 +257,7 @@ jobs:
         echo "swift=$(git rev-parse HEAD:src/external/swift)" >> "$GITHUB_OUTPUT"
 
     - name: Restore LFS objects
-      uses: actions/cache@v4
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: |
           source/darling/.git/modules/src/external/icu/lfs
@@ -259,7 +280,7 @@ jobs:
             darling
 
     - name: Upload artifacts
-      uses: actions/upload-artifact@v4.1.0
+      uses: actions/upload-artifact@1eb3cb2b3e0f29609092a73eb033bb759a334595 # v4.1.0
       with:
         name: 'source'
         path: archive/

@@ -50,6 +50,9 @@ defaults:
   run:
     shell: bash
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Build ${{ inputs.arch }}
@@ -60,10 +63,16 @@ jobs:
       contents: write
     steps:
     - name: Checkout Darling
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        persist-credentials: false
 
     # SUBREPO_SUBMODULE_BASE is for repositories whose submodule repositories do not all
     # exist next to them, such as a fork: it maps this owner's URLs to another owner's.
+    - name: Resolve relative submodule URLs against Darling upstream
+      if: github.repository == 'laputa-systems/darling'
+      run: git remote set-url origin https://github.com/darlinghq/darling.git
+
     - name: Checkout submodules
       env:
         SUBMODULE_BASE: ${{ vars.SUBREPO_SUBMODULE_BASE }}
@@ -78,7 +87,7 @@ jobs:
 
     # ICU and swift keep large files in git-lfs on a metered server: smudged once per revision, then cached.
     - name: Restore LFS objects
-      uses: actions/cache@v4
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: |
           .git/modules/src/external/icu/lfs
@@ -126,7 +135,7 @@ jobs:
 
     - name: Restore ccache
       if: ${{ inputs.layer != '0' || inputs.group == 'native' }}
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: .ccache
         key: ccache-subrepo-${{ inputs.arch }}-${{ inputs.layer }}-${{ inputs.group }}-${{ inputs.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -136,14 +145,14 @@ jobs:
     # What this job's units depend on, as built by an earlier layer of this run (artifacts) or
     # found in the store, goes back where the configure expects it: the tools in prebuilt/, the
     # build tree overlay in build/.
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         name: subrepo-plan
         path: plan
 
     - name: Download the units built in earlier layers
       if: ${{ inputs.layer != '0' }}
-      uses: actions/download-artifact@v4
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       continue-on-error: true
       with:
         pattern: subrepo-built-${{ inputs.arch }}-*
@@ -192,7 +201,7 @@ jobs:
         done
 
     - name: Upload packed units
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: subrepo-built-${{ inputs.group == 'native' && format('native-{0}', inputs.arch) || inputs.arch }}-${{ inputs.layer }}-${{ inputs.group }}-${{ inputs.shard }}
         overwrite: true
@@ -223,7 +232,7 @@ jobs:
 
     - name: Save ccache
       if: ${{ always() && !cancelled() && inputs.publish && (inputs.layer != '0' || inputs.group == 'native') && steps.build.outcome != 'skipped' && steps.ccache-stats.outputs.save == 'true' }}
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: .ccache
         key: ccache-subrepo-${{ inputs.arch }}-${{ inputs.layer }}-${{ inputs.group }}-${{ inputs.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
