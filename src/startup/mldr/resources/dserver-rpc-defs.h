@@ -98,12 +98,12 @@ static void dserver_rpc_hooks_atomic_end(dserver_rpc_hooks_atomic_save_t* atomic
 
 // the generated wrappers mark the calls a signal may interrupt for libsystem_kernel's sigexc_handler
 // (dserver-rpc-state.h); mldr runs with Linux signal dispositions and has no such handler, so nothing reads it
-static inline int dserver_rpc_interruptible_enter(int socket) {
+static inline int __dserver_rpc_interruptible_enter(int socket) {
 	(void) socket;
 	return 0;
 };
 
-static inline void dserver_rpc_interruptible_leave(int* slot) {
+static inline void __dserver_rpc_interruptible_leave(int* slot) {
 	(void) slot;
 };
 
