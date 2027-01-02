@@ -41,6 +41,7 @@ if (COMPONENT_cli OR COMPONENT_dev_gui_common)
 	darling_add_unit(fw-OpenDirectory OpenDirectory)
 	darling_add_unit(fw-SecurityFoundation SecurityFoundation)
 	darling_add_unit(fw-vmnet vmnet)
+	darling_add_unit(fw-Hypervisor Hypervisor)
 	darling_add_unit(fw-CoreDisplay CoreDisplay)
 
 	# this is for Java (obviously)
